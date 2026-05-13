@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Remote Console</title>
+  <link rel="stylesheet" href="/vendor/xterm/css/xterm.css">
+  <script src="/vendor/xterm/lib/xterm.js"></script>
+  <script src="/vendor/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      background: #1a1c2c;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    /* ====== 启动面板 ====== */
+    .launch-panel {
+      position: fixed; inset: 0;
+      background: #1a1c2c;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: flex-start;
+      padding: 40px 24px; overflow-y: auto;
+      z-index: 200; color: #d2d4de;
+    }
+    .launch-panel.hidden { display: none; }
+
+    .launch-title {
+      font-size: 22px; font-weight: 700;
+      color: #fff; margin-bottom: 28px;
+      letter-spacing: 1px;
+    }
+
+    .launch-field {
+      width: 100%; max-width: 420px;
+      margin-bottom: 14px;
+    }
+    .launch-field label {
+      display: block; font-size: 13px;
+      color: #8890a4; margin-bottom: 6px;
+    }
+    .launch-field input, .launch-field .dir-browser {
+      width: 100%; height: 44px;
+      background: #262940;
+      border: 1px solid #3e4451;
+      border-radius: 10px;
+      color: #d2d4de; padding: 0 14px;
+      font-size: 14px; outline: none;
+      transition: border-color 0.2s;
+    }
+    .launch-field input:focus { border-color: #f43f5e; }
+
+    .dir-browser {
+      position: relative; overflow: hidden;
+    }
+    .dir-path {
+      display: flex; align-items: center; height: 100%;
+      overflow-x: auto; white-space: nowrap;
+      cursor: pointer; gap: 4px;
+    }
+    .dir-path span { color: #61afef; cursor: pointer; }
+    .dir-path span:hover { text-decoration: underline; }
+
+    .dir-list {
+      position: absolute; bottom: 48px; left: 0; right: 0;
+      max-height: 200px; background: #1e2030;
+      border: 1px solid #3e4451; border-radius: 10px;
+      overflow-y: auto; display: none; z-index: 10;
+    }
+    .dir-list.show { display: block; }
+    .dir-list .dir-item {
+      padding: 10px 14px; font-size: 13px;
+      color: #a0a8c4; cursor: pointer;
+      border-bottom: 1px solid #2a2d3e;
+    }
+    .dir-list .dir-item:last-child { border-bottom: none; }
+    .dir-list .dir-item:active { background: #3e4451; color: #fff; }
+
+    .launch-btn {
+      width: 100%; max-width: 420px;
+      height: 48px; border: none; border-radius: 12px;
+      color: #fff; font-size: 16px; font-weight: 600;
+      cursor: pointer; margin-top: 8px;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.2s;
+    }
+    .launch-btn:active { filter: brightness(0.85); }
+    .launch-btn.primary { background: #f43f5e; }
+    .launch-btn.secondary { background: #262940; color: #a0a8c4; border: 1px solid #3e4451; }
+
+    /* 分割线 */
+    .divider {
+      width: 100%; max-width: 420px;
+      display: flex; align-items: center;
+      gap: 12px; margin: 18px 0; color: #6b7084; font-size: 13px;
+    }
+    .divider::before, .divider::after {
+      content: ''; flex: 1; height: 1px; background: #3e4451;
+    }
+
+    /* 已有会话列表 */
+    .session-list {
+      width: 100%; max-width: 420px;
+      display: flex; flex-direction: column; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .session-card {
+      background: #262940;
+      border: 1px solid #3e4451;
+      border-radius: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: border-color 0.2s;
+    }
+    .session-card:active { border-color: #61afef; }
+    .session-card-header {
+      display: flex; justify-content: space-between;
+      align-items: center; margin-bottom: 6px;
+    }
+    .session-card-id {
+      font-size: 14px; font-weight: 600; color: #61afef;
+    }
+    .session-card-clients {
+      font-size: 12px; color: #6b7084;
+    }
+    .session-card-cwd {
+      font-size: 12px; color: #8890a4;
+      word-break: break-all;
+    }
+
+    .empty-hint {
+      color: #6b7084; font-size: 13px;
+      text-align: center; padding: 8px;
+    }
+
+    /* ====== 顶部状态栏 ====== */
+    .status-bar {
+      height: 32px; background: #12131f;
+      display: flex; align-items: center;
+      padding: 0 12px; gap: 8px;
+      font-size: 13px; color: #6b7084;
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #f43f5e; transition: background 0.3s;
+    }
+    .status-dot.connected { background: #22c55e; }
+    .status-text { flex: 1; }
+    .status-label { color: #8890a4; font-weight: 500; }
+
+    /* 返回按钮 */
+    .btn-back {
+      display: none; /* 默认隐藏，连接后才显示 */
+      background: none; border: none;
+      color: #8890a4; font-size: 14px;
+      cursor: pointer; padding: 2px 6px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-back.show { display: block; }
+    .btn-back:active { color: #fff; }
+
+    /* ====== 终端区域 ====== */
+    #terminal-container {
+      height: calc(100vh - 32px - 52px);
+      padding: 4px;
+    }
+    #terminal-container .xterm { height: 100%; }
+
+    #hidden-input {
+      position: fixed; top: -100px; left: 0;
+      width: 1px; height: 1px; opacity: 0; font-size: 16px;
+    }
+
+    /* ====== 底部快捷键栏（可滑动） ====== */
+    .toolbar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: 52px; background: #12131f;
+      display: flex; align-items: center;
+      gap: 5px; padding: 0 8px;
+      border-top: 1px solid #2a2d3e;
+      -webkit-user-select: none; user-select: none;
+      overflow-x: auto; overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+    .toolbar button {
+      flex-shrink: 0; min-width: 44px; height: 38px;
+      border: none; border-radius: 8px;
+      background: #262940; color: #a0a8c4;
+      font-size: 13px; font-weight: 500;
+      cursor: pointer; padding: 0 8px;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: background 0.15s, color 0.15s;
+    }
+    .toolbar button:active { background: #3e4451; color: #fff; }
+    .toolbar button.special { background: #3b1d5e; color: #c4a0f8; }
+    .toolbar button.special:active { background: #5b2d8e; }
+    .toolbar button.arrow { font-size: 16px; min-width: 40px; }
+    .toolbar button.char-key { background: #1e3a5f; color: #7db8f7; }
+    .toolbar button.char-key:active { background: #2a5080; }
+
+    /* ====== 连接覆盖层 ====== */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(26, 28, 44, 0.95);
+      display: flex; align-items: center;
+      justify-content: center; flex-direction: column;
+      gap: 16px; z-index: 100;
+      color: #d2d4de; font-size: 15px;
+    }
+    .overlay.hidden { display: none; }
+    .overlay .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid #3e4451;
+      border-top-color: #f43f5e;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <!-- 启动面板 -->
+  <div class="launch-panel" id="launch-panel">
+    <div class="launch-title">Remote Console</div>
+
+    <!-- 已有会话区域 -->
+    <div id="existing-section">
+      <div class="divider">运行中的实例</div>
+      <div class="session-list" id="session-list">
+        <div class="empty-hint">检测中...</div>
+      </div>
+    </div>
+
+    <div class="divider">新建实例</div>
+
+    <div class="launch-field">
+      <label>Token</label>
+      <input type="text" id="input-token" placeholder="输入 Token">
+    </div>
+
+    <div class="launch-field">
+      <label>工作目录</label>
+      <div class="dir-browser" id="dir-browser">
+        <div class="dir-path" id="dir-path-display">
+          <span id="dir-path-text">加载中...</span>
+        </div>
+        <div class="dir-list" id="dir-list"></div>
+      </div>
+    </div>
+
+    <div class="launch-field">
+      <label>或手动输入路径</label>
+      <input type="text" id="input-cwd" placeholder="D:\YourProject">
+    </div>
+
+    <button class="launch-btn primary" id="btn-new">新建实例</button>
+  </div>
+
+  <!-- 连接状态覆盖 -->
+  <div class="overlay hidden" id="overlay">
+    <div class="spinner"></div>
+    <span id="overlay-msg">正在连接...</span>
+  </div>
+
+  <!-- 顶部状态栏 -->
+  <div class="status-bar">
+    <button class="btn-back" id="btn-back">← 返回</button>
+    <div class="status-dot" id="status-dot"></div>
+    <span class="status-text" id="status-text">未连接</span>
+    <span class="status-label">Remote Console</span>
+  </div>
+
+  <!-- 终端 -->
+  <div id="terminal-container"></div>
+
+  <input id="hidden-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+
+  <!-- 底部快捷键（可左右滑动） -->
+  <div class="toolbar">
+    <button class="special" data-key="escape">ESC</button>
+    <button data-key="tab">TAB</button>
+    <button data-key="enter">↵</button>
+    <button class="char-key" data-char="/">/</button>
+    <button class="arrow" data-key="up">↑</button>
+    <button class="arrow" data-key="down">↓</button>
+    <button class="arrow" data-key="left">←</button>
+    <button class="arrow" data-key="right">→</button>
+    <button class="char-key" data-char="-">-</button>
+    <button class="char-key" data-char=".">.</button>
+    <button class="char-key" data-char=":">:</button>
+    <button class="char-key" data-char="@">@</button>
+    <button class="char-key" data-char="~">~</button>
+    <button class="char-key" data-char="|">|</button>
+    <button class="char-key" data-char="*">*</button>
+    <button class="char-key" data-char="&">&amp;</button>
+    <button class="char-key" data-char='"'>"</button>
+    <button class="char-key" data-char="=">=</button>
+    <button class="char-key" data-char="(">(</button>
+    <button class="char-key" data-char=")">)</button>
+    <button class="char-key" data-char="{">{</button>
+    <button class="char-key" data-char="}">}</button>
+  </div>
+
+  <script>
+    // ====== 配置 ======
+    const urlParams = new URLSearchParams(window.location.search);
+    const TOKEN = urlParams.get('token') || '';
+    const inputToken = document.getElementById('input-token');
+    const inputCwd = document.getElementById('input-cwd');
+    const launchPanel = document.getElementById('launch-panel');
+    const dirPathText = document.getElementById('dir-path-text');
+    const dirList = document.getElementById('dir-list');
+    const dirBrowser = document.getElementById('dir-browser');
+    const sessionListEl = document.getElementById('session-list');
+
+    inputToken.value = TOKEN;
+
+    let currentDir = '';
+
+    // ====== 目录浏览 ======
+    async function loadDir(dirPath) {
+      try {
+        const res = await fetch(`/api/list-dir?path=${encodeURIComponent(dirPath)}`);
+        const data = await res.json();
+        currentDir = data.path;
+        dirPathText.textContent = currentDir;
+        inputCwd.value = currentDir;
+
+        dirList.innerHTML = '';
+        const parentItem = document.createElement('div');
+        parentItem.className = 'dir-item';
+        parentItem.textContent = '📁 ..';
+        parentItem.addEventListener('click', () => {
+          const parts = currentDir.replace(/\\/g, '/').split('/');
+          parts.pop();
+          loadDir(parts.join('/') || '/');
+        });
+        dirList.appendChild(parentItem);
+
+        data.dirs.forEach(name => {
+          const item = document.createElement('div');
+          item.className = 'dir-item';
+          item.textContent = '📁 ' + name;
+          item.addEventListener('click', () => {
+            const sep = currentDir.includes('\\') ? '\\' : '/';
+            loadDir(currentDir + sep + name);
+          });
+          dirList.appendChild(item);
+        });
+      } catch (e) {
+        dirPathText.textContent = '加载失败';
+      }
+    }
+
+    dirBrowser.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dirList.classList.toggle('show');
+    });
+    document.addEventListener('click', () => dirList.classList.remove('show'));
+
+    // ====== 加载已有会话 ======
+    async function loadSessions() {
+      try {
+        const res = await fetch('/api/sessions');
+        const data = await res.json();
+        const sessions = data.sessions || [];
+
+        // 更新已有会话区域标题，附带系统进程数
+        const section = document.getElementById('existing-section');
+        const divider = section.querySelector('.divider');
+        if (data.systemClaudeCount > 0) {
+          divider.textContent = `运行中的实例（电脑上共 ${data.systemClaudeCount} 个 claude 进程）`;
+        }
+
+        if (sessions.length === 0) {
+          sessionListEl.innerHTML = '<div class="empty-hint">暂无 Web 端创建的实例<br>请在下方新建一个</div>';
+        } else {
+          sessionListEl.innerHTML = '';
+          sessions.forEach(s => {
+            const card = document.createElement('div');
+            card.className = 'session-card';
+            card.innerHTML = `
+              <div class="session-card-header">
+                <span class="session-card-id">会话 ${s.id}</span>
+                <span class="session-card-clients">${s.clients} 个连接</span>
+              </div>
+              <div class="session-card-cwd">${s.cwd}</div>
+            `;
+            card.addEventListener('click', () => {
+              const token = inputToken.value.trim();
+              if (!token) { inputToken.style.borderColor = '#f43f5e'; return; }
+              launchPanel.classList.add('hidden');
+              overlay.classList.remove('hidden');
+              joinSession(token, s.id);
+            });
+            sessionListEl.appendChild(card);
+          });
+        }
+      } catch (e) {
+        sessionListEl.innerHTML = '<div class="empty-hint">无法获取会话列表</div>';
+      }
+    }
+
+    // ====== 新建实例 ======
+    document.getElementById('btn-new').addEventListener('click', () => {
+      const token = inputToken.value.trim();
+      if (!token) { inputToken.style.borderColor = '#f43f5e'; return; }
+      const cwd = inputCwd.value.trim();
+      launchPanel.classList.add('hidden');
+      overlay.classList.remove('hidden');
+      newSession(token, cwd);
+    });
+
+    // ====== 终端 ======
+    let ws;
+    const overlay = document.getElementById('overlay');
+    const overlayMsg = document.getElementById('overlay-msg');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+
+    const term = new Terminal({
+      theme: {
+        background: '#1a1c2c', foreground: '#d2d4de',
+        cursor: '#f43f5e', cursorAccent: '#1a1c2c',
+        selectionBackground: '#3e4451', selectionForeground: '#ffffff',
+        black: '#282c34', red: '#e06c75', green: '#98c379',
+        yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd',
+        cyan: '#56b6c2', white: '#d2d4de',
+        brightBlack: '#636d83', brightRed: '#e06c75',
+        brightGreen: '#98c379', brightYellow: '#e5c07b',
+        brightBlue: '#61afef', brightMagenta: '#c678dd',
+        brightCyan: '#56b6c2', brightWhite: '#ffffff',
+      },
+      fontFamily: '"Cascadia Code", "Fira Code", Menlo, monospace',
+      fontSize: 14, cursorBlink: true, cursorStyle: 'bar',
+      scrollback: 5000, convertEol: true,
+    });
+
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('terminal-container'));
+
+    function fitTerminal() {
+      try {
+        fitAddon.fit();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('resize', fitTerminal);
+
+    const btnBack = document.getElementById('btn-back');
+
+    function setStatus(connected) {
+      statusDot.className = 'status-dot' + (connected ? ' connected' : '');
+      statusText.textContent = connected ? '已连接' : '已断开';
+      btnBack.className = 'btn-back' + (connected ? ' show' : '');
+      if (connected) { overlay.classList.add('hidden'); }
+      else { overlay.classList.remove('hidden'); overlayMsg.textContent = '连接已断开，请刷新重试'; }
+    }
+
+    // 返回按钮：断开 WebSocket，回到首页
+    btnBack.addEventListener('click', () => {
+      if (ws) ws.close();
+      term.clear();
+      setStatus(false);
+      btnBack.className = 'btn-back';
+      overlay.classList.add('hidden');
+      launchPanel.classList.remove('hidden');
+      loadSessions(); // 刷新会话列表
+    });
+
+    function connectWS(token) {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${location.host}?token=${encodeURIComponent(token)}`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => { setTimeout(fitTerminal, 100); };
+
+      ws.onmessage = (e) => {
+        // 区分 JSON 控制消息和终端数据
+        if (typeof e.data === 'string' && e.data.startsWith('{"type":"')) {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.type === 'session-id') {
+              console.log('已分配会话:', msg.id);
+              setStatus(true);
+              return;
+            }
+          } catch (_) {}
+        }
+        term.write(e.data);
+        setStatus(true);
+      };
+      ws.onclose = () => setStatus(false);
+      ws.onerror = () => { overlayMsg.textContent = '连接失败，请检查 Token'; };
+      return ws;
+    }
+
+    // 新建会话
+    function newSession(token, cwd) {
+      connectWS(token);
+      const oldOnopen = ws.onopen;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'start', cwd: cwd || undefined }));
+        oldOnopen();
+      };
+    }
+
+    // 加入已有会话
+    function joinSession(token, sessionId) {
+      connectWS(token);
+      const oldOnopen = ws.onopen;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'join', sessionId }));
+        oldOnopen();
+      };
+    }
+
+    // xterm -> WebSocket
+    term.onData((data) => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data }));
+      }
+    });
+
+    // ====== 隐藏 input（手机虚拟键盘） ======
+    const hiddenInput = document.getElementById('hidden-input');
+    let composing = false;
+
+    document.getElementById('terminal-container').addEventListener('click', () => hiddenInput.focus());
+
+    hiddenInput.addEventListener('compositionstart', () => { composing = true; });
+    hiddenInput.addEventListener('compositionend', (e) => {
+      composing = false;
+      if (e.data && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data: e.data }));
+      }
+      hiddenInput.value = '';
+    });
+
+    hiddenInput.addEventListener('input', (e) => {
+      if (composing) return;
+      const val = hiddenInput.value;
+      if (val && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data: val }));
+      }
+      hiddenInput.value = '';
+    });
+
+    hiddenInput.addEventListener('keydown', (e) => {
+      if (composing) return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        if (e.key === 'Enter') {
+          ws.send(JSON.stringify({ type: 'input', data: '\r' })); e.preventDefault();
+        } else if (e.key === 'Backspace') {
+          ws.send(JSON.stringify({ type: 'input', data: '\x7f' })); e.preventDefault();
+        }
+      }
+      hiddenInput.value = '';
+    });
+
+    // ====== 底部快捷键 ======
+    const specialKeys = {
+      escape: '\x1b', tab: '\t', enter: '\r',
+      up: '\x1b[A', down: '\x1b[B', left: '\x1b[D', right: '\x1b[C',
+    };
+
+    function sendKey(data) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'input', data }));
+    }
+
+    document.querySelectorAll('.toolbar button').forEach(btn => {
+      const key = btn.dataset.key;
+      const char = btn.dataset.char;
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (specialKeys[key]) { sendKey(specialKeys[key]); return; }
+        if (char) { sendKey(char); return; }
+      });
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        if (specialKeys[key]) { sendKey(specialKeys[key]); return; }
+        if (char) { sendKey(char); return; }
+      });
+    });
+
+    // ====== 初始化 ======
+    loadSessions();
+    loadDir('C:\\Users');
+  </script>
+</body>
+</html>

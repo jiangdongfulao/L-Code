@@ -1,0 +1,50 @@
+Role: 你是一个 Node.js 全栈专家，擅长处理终端仿真和 WebSocket。
+
+Task: 帮我写一个 Web 远程控制台，让我能在手机浏览器里操作电脑上的 claude-code。
+
+Requirements:
+
+后端 (server.js):
+
+使用 node-pty 启动 claude-code 进程。
+
+使用 ws 建立 WebSocket 连接。
+
+将 pty 的数据通过 ws.send 传给前端，并将前端发回的消息通过 pty.write 写入进程。
+
+使用 express 托管 public 文件夹。
+
+前端 (public/index.html):
+
+使用 xterm.js 渲染终端。
+
+UI 风格模仿 Termius：深蓝色背景，底部有一排快捷键按钮（Esc, Tab, Ctrl, Alt, ↑, ↓, ←, →）。
+
+实现 xterm-addon-fit 以适应手机屏幕。
+
+兼容性: 我的 Node.js 版本是 v24.8.0，请确保代码简洁高效。
+
+4. 关键点：如何复刻图片中的“美感”？
+要在 Web 上实现你给出的图片效果，请特别叮嘱 Claude Code 注意这几点：
+
+配色方案 (Theme): 不要用默认的黑底白字。在 xterm.js 初始化时配置 theme：
+
+JavaScript
+theme: {
+  background: '#1a1c2c', // 深蓝背景
+  foreground: '#d2d4de', // 浅灰文字
+  cursor: '#f43f5e',     // 亮色光标
+  selection: '#3e4451'
+}
+底部工具栏: 在 CSS 里写一个 position: fixed; bottom: 0; 的 div。手机打字最痛苦的是按不到 Tab 和 Esc，把这些做成大按钮放在底部，体验感直接起飞。
+
+视口锁定: 在 HTML 头部加上这个，防止手机浏览器因为点击输入框而疯狂缩放：
+
+HTML
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+5. 常见坑点预警
+权限问题: Claude Code 在执行某些命令时可能需要 sudo 或管理员权限，确保你的 Node 进程有足够的权限。
+
+ZeroTier 延迟: 如果在外面使用 5G 热点发现很卡，可以尝试让 Claude Code 帮你写一个“防抖”处理，或者在网页端显示一个“连接状态”指示灯。
+
+编码问题: 确保前后端统一使用 utf-8，否则中文或特殊符号会显示成乱码。
