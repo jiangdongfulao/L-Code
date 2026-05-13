@@ -104,8 +104,6 @@ app.get('/api/sessions', (req, res) => {
 
   res.json({ sessions: list, systemClaudeCount: systemCount });
 });
-  res.json(list);
-});
 
 // ====== WebSocket ======
 const wss = new WebSocketServer({ server });
