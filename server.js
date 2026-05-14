@@ -22,9 +22,9 @@ const DEFAULT_CWD = process.env.USERPROFILE || process.env.HOME || os.homedir();
 // ====== 多会话管理 ======
 const sessions = new Map(); // sessionId -> { pty, buffer, clients, cwd, createdAt }
 
-function createSession(cwd) {
+function createSession(cwd, showDesktop) {
   const id = crypto.randomBytes(4).toString('hex');
-  const session = { pty: null, buffer: [], clients: new Set(), cwd: cwd || DEFAULT_CWD, createdAt: Date.now() };
+  const session = { id, pty: null, buffer: [], clients: new Set(), cwd: cwd || DEFAULT_CWD, createdAt: Date.now(), tasks: new Map() };
 
   const isWin = process.platform === 'win32';
   const cmd = isWin ? 'cmd.exe' : 'claude';
@@ -50,15 +50,95 @@ function createSession(cwd) {
 
   session.pty.onExit(({ exitCode }) => {
     console.log(`[会话 ${id}] PTY 退出 (code=${exitCode})`);
-    const msg = `\r\n\x1b[31m[进程已退出，code=${exitCode}]\x1b[0m\r\n`;
+    // 清理所有定时任务
+    for (const [, task] of session.tasks) {
+      if (task.timer) clearTimeout(task.timer);
+    }
+    session.tasks.clear();
+    // 关闭所有客户端连接
     for (const ws of session.clients) {
-      if (ws.readyState === ws.OPEN) ws.send(msg);
+      if (ws.readyState === ws.OPEN) ws.close(1000, 'instance-exit');
     }
     sessions.delete(id);
   });
 
   sessions.set(id, session);
+
+  // 在桌面弹出可见的终端窗口
+  if (showDesktop && process.platform === 'win32') {
+    try {
+      const { spawn, execSync } = require('child_process');
+      const attachPath = path.join(__dirname, 'attach.js');
+      // 优先使用 Windows Terminal（完美支持 ANSI），回退到 cmd
+      const hasWt = (() => { try { execSync('where wt.exe', { stdio: 'ignore' }); return true; } catch (_) { return false; } })();
+      let cmd;
+      if (hasWt) {
+        cmd = `wt.exe -w "Claude - ${id}" -d "${session.cwd}" cmd.exe /k node "${attachPath}" ${PORT} ${AUTH_TOKEN} ${id}`;
+      } else {
+        cmd = `start "Claude - ${id}" /d "${session.cwd}" cmd.exe /k node "${attachPath}" ${PORT} ${AUTH_TOKEN} ${id}`;
+      }
+      const win = spawn(cmd, [], {
+        detached: true,
+        stdio: 'ignore',
+        shell: true,
+        cwd: session.cwd,
+        windowsHide: false,
+      });
+      win.unref();
+      console.log(`[会话 ${id}] 已在桌面打开终端窗口 (${hasWt ? 'Windows Terminal' : 'cmd'})`);
+    } catch (e) {
+      console.error(`[会话 ${id}] 无法打开桌面窗口: ${e.message}`);
+    }
+  }
+
   return id;
+}
+
+// 序列化任务（去掉 timer）
+function serializeTask(task) {
+  return {
+    id: task.id, commands: task.commands, delaySeconds: task.delaySeconds,
+    createdAt: task.createdAt, executeAt: task.executeAt, status: task.status,
+  };
+}
+
+// 执行定时任务
+function executeTask(sessionId, taskId) {
+  const session = sessions.get(sessionId);
+  if (!session) return;
+  const task = session.tasks.get(taskId);
+  if (!task || task.status !== 'pending' || !session.pty) return;
+
+  task.status = 'executing';
+  console.log(`[会话 ${sessionId}] 定时任务 ${taskId} 开始执行 (${task.commands.length} 条指令)`);
+
+  // 广播执行状态
+  const notify = (msg) => {
+    for (const ws of session.clients) {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+    }
+  };
+
+  notify({ type: 'task-executing', taskId });
+
+  // 逐条发送命令，每条间隔 2 秒
+  let i = 0;
+  function sendNext() {
+    if (i >= task.commands.length || !session.pty) {
+      task.status = 'done';
+      notify({ type: 'task-done', taskId });
+      console.log(`[会话 ${sessionId}] 定时任务 ${taskId} 执行完毕`);
+      // 5分钟后自动清理已完成的任务
+      setTimeout(() => session.tasks.delete(taskId), 5 * 60 * 1000);
+      return;
+    }
+    const cmd = task.commands[i];
+    session.pty.write(cmd + '\r');
+    notify({ type: 'task-executing', taskId, command: cmd, index: i });
+    i++;
+    setTimeout(sendNext, 2000);
+  }
+  sendNext();
 }
 
 // ====== Express ======
@@ -137,7 +217,7 @@ wss.on('connection', (ws, req) => {
 
     if (msg.type === 'start') {
       // 新建会话
-      const newId = createSession(msg.cwd || DEFAULT_CWD);
+      const newId = createSession(msg.cwd || DEFAULT_CWD, msg.showDesktop !== false);
       const newSession = sessions.get(newId);
       newSession.clients.add(ws);
       // 把 sessionId 发回前端
@@ -160,6 +240,57 @@ wss.on('connection', (ws, req) => {
       if (session && session.pty) {
         try { session.pty.resize(msg.cols, msg.rows); } catch (_) {}
       }
+    } else if (msg.type === 'schedule') {
+      // 创建定时任务
+      if (!session) return;
+      const taskId = crypto.randomBytes(3).toString('hex');
+      const commands = msg.commands.filter(c => c.trim());
+      if (commands.length === 0) return;
+      // 优先使用前端传的 executeAt，否则用 delaySeconds 计算
+      const executeAt = msg.executeAt ? parseInt(msg.executeAt) : (Date.now() + Math.max(1, parseInt(msg.delaySeconds) || 60) * 1000);
+      const delayMs = Math.max(1000, executeAt - Date.now());
+      const delaySeconds = Math.ceil(delayMs / 1000);
+      const task = {
+        id: taskId, commands, delaySeconds, createdAt: Date.now(),
+        executeAt, status: 'pending', timer: null,
+      };
+      // 设置定时执行
+      task.timer = setTimeout(() => executeTask(session.id, taskId), delayMs);
+      session.tasks.set(taskId, task);
+      console.log(`[会话 ${session.id}] 定时任务 ${taskId} 已创建 (${commands.length} 条指令, ${new Date(executeAt).toLocaleString()} 执行)`);
+      ws.send(JSON.stringify({ type: 'task-created', task: serializeTask(task) }));
+    } else if (msg.type === 'list-tasks') {
+      if (!session) return;
+      const tasks = [...session.tasks.values()].map(serializeTask);
+      ws.send(JSON.stringify({ type: 'task-list', tasks }));
+    } else if (msg.type === 'update-task') {
+      if (!session) return;
+      const task = session.tasks.get(msg.taskId);
+      if (!task || task.status !== 'pending') return;
+      // 清除旧定时器
+      if (task.timer) clearTimeout(task.timer);
+      // 更新内容
+      if (msg.commands && msg.commands.filter(c => c.trim()).length > 0) {
+        task.commands = msg.commands.filter(c => c.trim());
+      }
+      // 更新执行时间
+      const executeAt = msg.executeAt ? parseInt(msg.executeAt) : (Date.now() + Math.max(1, parseInt(msg.delaySeconds) || 60) * 1000);
+      const delayMs = Math.max(1000, executeAt - Date.now());
+      task.delaySeconds = Math.ceil(delayMs / 1000);
+      task.executeAt = executeAt;
+      // 重新设置定时器
+      task.timer = setTimeout(() => executeTask(session.id, msg.taskId), delayMs);
+      console.log(`[会话 ${session.id}] 定时任务 ${msg.taskId} 已更新 (${new Date(executeAt).toLocaleString()} 执行)`);
+      ws.send(JSON.stringify({ type: 'task-updated', task: serializeTask(task) }));
+    } else if (msg.type === 'delete-task') {
+      if (!session) return;
+      const task = session.tasks.get(msg.taskId);
+      if (!task) return;
+      if (task.timer) clearTimeout(task.timer);
+      task.status = 'cancelled';
+      session.tasks.delete(msg.taskId);
+      console.log(`[会话 ${session.id}] 定时任务 ${msg.taskId} 已删除`);
+      ws.send(JSON.stringify({ type: 'task-deleted', taskId: msg.taskId }));
     }
   });
 

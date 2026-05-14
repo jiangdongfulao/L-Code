@@ -163,6 +163,17 @@
     .btn-back.show { display: block; }
     .btn-back:active { color: #fff; }
 
+    .btn-kill {
+      display: none;
+      background: none; border: none;
+      color: #f87171; font-size: 13px; font-weight: 500;
+      cursor: pointer; padding: 2px 8px;
+      border-radius: 4px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-kill.show { display: block; }
+    .btn-kill:active { background: #3b1d1d; }
+
     /* ====== 终端区域 ====== */
     #terminal-container {
       height: calc(100vh - 32px - 52px);
@@ -223,6 +234,201 @@
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ====== 浮动按钮 (FAB) ====== */
+    .fab {
+      position: fixed;
+      bottom: 64px; right: 16px;
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      background: #f43f5e;
+      border: none; color: #fff;
+      font-size: 20px; line-height: 48px;
+      text-align: center;
+      cursor: pointer;
+      z-index: 50;
+      box-shadow: 0 2px 12px rgba(244, 63, 94, 0.4);
+      display: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .fab:active { transform: scale(0.9); }
+    .fab.show { display: block; }
+    .fab-badge {
+      position: absolute; top: -4px; right: -4px;
+      min-width: 18px; height: 18px;
+      border-radius: 9px;
+      background: #fbbf24; color: #1a1c2c;
+      font-size: 11px; font-weight: 700;
+      line-height: 18px; text-align: center;
+      padding: 0 4px;
+      display: none;
+    }
+    .fab-badge.show { display: block; }
+
+    /* ====== 任务面板 ====== */
+    .task-panel-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 60; display: none;
+    }
+    .task-panel-overlay.show { display: block; }
+
+    .task-panel {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      max-height: 70vh;
+      background: #1a1c2c;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      z-index: 61;
+      display: none;
+      flex-direction: column;
+      transform: translateY(100%);
+      transition: transform 0.3s ease;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.4);
+    }
+    .task-panel.show { display: flex; }
+    .task-panel.slide-up { transform: translateY(0); }
+
+    .task-panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px 0;
+    }
+    .task-panel-title { font-size: 16px; font-weight: 700; color: #fff; }
+    .task-panel-close {
+      background: none; border: none; color: #6b7084;
+      font-size: 22px; cursor: pointer; padding: 4px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .task-panel-close:active { color: #fff; }
+
+    .task-tabs {
+      display: flex; gap: 0; margin: 10px 16px 0;
+      border-bottom: 2px solid #2a2d3e;
+    }
+    .task-tab {
+      flex: 1; padding: 8px 0;
+      background: none; border: none;
+      color: #6b7084; font-size: 14px; font-weight: 500;
+      cursor: pointer; text-align: center;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .task-tab.active { color: #f43f5e; border-bottom-color: #f43f5e; }
+
+    .task-panel-body {
+      flex: 1; overflow-y: auto;
+      padding: 14px 16px 24px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* 新建任务表单 */
+    .task-form textarea {
+      width: 100%; height: 100px;
+      background: #262940; border: 1px solid #3e4451;
+      border-radius: 10px; color: #d2d4de;
+      padding: 10px 12px; font-size: 14px;
+      resize: none; outline: none;
+      font-family: inherit;
+    }
+    .task-form textarea:focus { border-color: #f43f5e; }
+    .task-form label {
+      display: block; font-size: 13px;
+      color: #8890a4; margin: 10px 0 6px;
+    }
+    .task-form input[type="number"],
+    .task-form input[type="datetime-local"] {
+      width: 100%; height: 40px;
+      background: #262940; border: 1px solid #3e4451;
+      border-radius: 10px; color: #d2d4de;
+      padding: 0 12px; font-size: 14px; outline: none;
+    }
+    .task-form input[type="number"]:focus,
+    .task-form input[type="datetime-local"]:focus { border-color: #f43f5e; }
+    .task-form-submit {
+      width: 100%; height: 44px;
+      background: #f43f5e; border: none; border-radius: 10px;
+      color: #fff; font-size: 15px; font-weight: 600;
+      cursor: pointer; margin-top: 14px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .task-form-submit:active { filter: brightness(0.85); }
+
+    /* 任务列表 */
+    .task-empty {
+      text-align: center; color: #6b7084;
+      font-size: 13px; padding: 24px 0;
+    }
+    .task-card {
+      background: #262940; border: 1px solid #3e4451;
+      border-radius: 10px; padding: 12px;
+      margin-bottom: 10px;
+    }
+    .task-card-header {
+      display: flex; justify-content: space-between;
+      align-items: center; margin-bottom: 6px;
+    }
+    .task-card-status {
+      font-size: 12px; font-weight: 600; padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .task-card-status.pending { background: #1e3a5f; color: #7db8f7; }
+    .task-card-status.executing { background: #3b5e1e; color: #a8f77d; }
+    .task-card-status.done { background: #3e4451; color: #6b7084; }
+    .task-card-countdown {
+      font-size: 12px; color: #fbbf24; font-weight: 500;
+    }
+    .task-card-commands {
+      font-size: 13px; color: #a0a8c4;
+      line-height: 1.6; word-break: break-all;
+      max-height: 60px; overflow: hidden;
+      transition: max-height 0.2s;
+    }
+    .task-card-commands.expanded { max-height: 500px; }
+    .task-card-actions {
+      display: flex; gap: 8px; margin-top: 8px;
+    }
+    .task-card-btn {
+      flex: 1; height: 32px; border: none; border-radius: 6px;
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .task-card-btn.edit { background: #1e3a5f; color: #7db8f7; }
+    .task-card-btn.edit:active { background: #2a5080; }
+    .task-card-btn.delete { background: #3b1d1d; color: #f87171; }
+    .task-card-btn.delete:active { background: #5b2d2d; }
+
+    /* 编辑模式 */
+    .task-edit-form textarea {
+      width: 100%; height: 80px;
+      background: #1e2030; border: 1px solid #3e4451;
+      border-radius: 8px; color: #d2d4de;
+      padding: 8px 10px; font-size: 13px;
+      resize: none; outline: none;
+      font-family: inherit;
+    }
+    .task-edit-form input[type="number"],
+    .task-edit-form input[type="datetime-local"] {
+      width: 100%; height: 36px;
+      background: #1e2030; border: 1px solid #3e4451;
+      border-radius: 8px; color: #d2d4de;
+      padding: 0 10px; font-size: 13px; outline: none;
+      margin-top: 6px;
+    }
+    .task-edit-actions {
+      display: flex; gap: 6px; margin-top: 8px;
+    }
+    .task-edit-actions button {
+      flex: 1; height: 32px; border: none; border-radius: 6px;
+      font-size: 13px; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .task-edit-save { background: #f43f5e; color: #fff; }
+    .task-edit-save:active { filter: brightness(0.85); }
+    .task-edit-cancel { background: #3e4451; color: #a0a8c4; }
+    .task-edit-cancel:active { background: #4e5461; }
   </style>
 </head>
 <body>
@@ -247,18 +453,15 @@
     </div>
 
     <div class="launch-field">
-      <label>工作目录</label>
-      <div class="dir-browser" id="dir-browser">
-        <div class="dir-path" id="dir-path-display">
-          <span id="dir-path-text">加载中...</span>
-        </div>
-        <div class="dir-list" id="dir-list"></div>
-      </div>
+      <label>工作目录（留空则使用 C:\Users）</label>
+      <input type="text" id="input-cwd" placeholder="D:\YourProject">
     </div>
 
     <div class="launch-field">
-      <label>或手动输入路径</label>
-      <input type="text" id="input-cwd" placeholder="D:\YourProject">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#8890a4">
+        <input type="checkbox" id="input-desktop" checked style="width:18px;height:18px;accent-color:#f43f5e">
+        在桌面显示终端窗口
+      </label>
     </div>
 
     <button class="launch-btn primary" id="btn-new">新建实例</button>
@@ -276,12 +479,46 @@
     <div class="status-dot" id="status-dot"></div>
     <span class="status-text" id="status-text">未连接</span>
     <span class="status-label">Remote Console</span>
+    <button class="btn-kill" id="btn-kill">关闭实例</button>
   </div>
 
   <!-- 终端 -->
   <div id="terminal-container"></div>
 
   <input id="hidden-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+
+  <!-- 定时任务浮动按钮 -->
+  <button class="fab" id="fab-timer">⏰<span class="fab-badge" id="fab-badge">0</span></button>
+
+  <!-- 任务面板遮罩 -->
+  <div class="task-panel-overlay" id="task-overlay"></div>
+
+  <!-- 任务面板 -->
+  <div class="task-panel" id="task-panel">
+    <div class="task-panel-header">
+      <span class="task-panel-title">定时任务</span>
+      <button class="task-panel-close" id="task-panel-close">&times;</button>
+    </div>
+    <div class="task-tabs">
+      <button class="task-tab active" data-tab="create">新建</button>
+      <button class="task-tab" data-tab="list">任务列表</button>
+    </div>
+    <div class="task-panel-body" id="task-panel-body">
+      <!-- 新建任务表单 -->
+      <div class="task-form" id="tab-create">
+        <label>指令（每行一条）</label>
+        <textarea id="task-commands" placeholder="请帮我写一个 hello world&#10;然后运行它"></textarea>
+        <label>执行时间</label>
+        <input type="datetime-local" id="task-datetime">
+        <button class="task-form-submit" id="task-submit">添加任务</button>
+      </div>
+      <!-- 任务列表 -->
+      <div id="tab-list" style="display:none">
+        <div class="task-empty" id="task-empty">暂无定时任务</div>
+        <div id="task-list-container"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- 底部快捷键（可左右滑动） -->
   <div class="toolbar">
@@ -316,55 +553,9 @@
     const inputToken = document.getElementById('input-token');
     const inputCwd = document.getElementById('input-cwd');
     const launchPanel = document.getElementById('launch-panel');
-    const dirPathText = document.getElementById('dir-path-text');
-    const dirList = document.getElementById('dir-list');
-    const dirBrowser = document.getElementById('dir-browser');
     const sessionListEl = document.getElementById('session-list');
 
     inputToken.value = TOKEN;
-
-    let currentDir = '';
-
-    // ====== 目录浏览 ======
-    async function loadDir(dirPath) {
-      try {
-        const res = await fetch(`/api/list-dir?path=${encodeURIComponent(dirPath)}`);
-        const data = await res.json();
-        currentDir = data.path;
-        dirPathText.textContent = currentDir;
-        inputCwd.value = currentDir;
-
-        dirList.innerHTML = '';
-        const parentItem = document.createElement('div');
-        parentItem.className = 'dir-item';
-        parentItem.textContent = '📁 ..';
-        parentItem.addEventListener('click', () => {
-          const parts = currentDir.replace(/\\/g, '/').split('/');
-          parts.pop();
-          loadDir(parts.join('/') || '/');
-        });
-        dirList.appendChild(parentItem);
-
-        data.dirs.forEach(name => {
-          const item = document.createElement('div');
-          item.className = 'dir-item';
-          item.textContent = '📁 ' + name;
-          item.addEventListener('click', () => {
-            const sep = currentDir.includes('\\') ? '\\' : '/';
-            loadDir(currentDir + sep + name);
-          });
-          dirList.appendChild(item);
-        });
-      } catch (e) {
-        dirPathText.textContent = '加载失败';
-      }
-    }
-
-    dirBrowser.addEventListener('click', (e) => {
-      e.stopPropagation();
-      dirList.classList.toggle('show');
-    });
-    document.addEventListener('click', () => dirList.classList.remove('show'));
 
     // ====== 加载已有会话 ======
     async function loadSessions() {
@@ -413,10 +604,11 @@
     document.getElementById('btn-new').addEventListener('click', () => {
       const token = inputToken.value.trim();
       if (!token) { inputToken.style.borderColor = '#f43f5e'; return; }
-      const cwd = inputCwd.value.trim();
+      const cwd = inputCwd.value.trim() || 'C:\\Users';
+      const showDesktop = document.getElementById('input-desktop').checked;
       launchPanel.classList.add('hidden');
       overlay.classList.remove('hidden');
-      newSession(token, cwd);
+      newSession(token, cwd, showDesktop);
     });
 
     // ====== 终端 ======
@@ -459,11 +651,14 @@
     window.addEventListener('resize', fitTerminal);
 
     const btnBack = document.getElementById('btn-back');
+    const btnKill = document.getElementById('btn-kill');
 
     function setStatus(connected) {
       statusDot.className = 'status-dot' + (connected ? ' connected' : '');
       statusText.textContent = connected ? '已连接' : '已断开';
       btnBack.className = 'btn-back' + (connected ? ' show' : '');
+      btnKill.className = 'btn-kill' + (connected ? ' show' : '');
+      document.getElementById('fab-timer').className = 'fab' + (connected ? ' show' : '');
       if (connected) { overlay.classList.add('hidden'); }
       else { overlay.classList.remove('hidden'); overlayMsg.textContent = '连接已断开，请刷新重试'; }
     }
@@ -477,6 +672,17 @@
       overlay.classList.add('hidden');
       launchPanel.classList.remove('hidden');
       loadSessions(); // 刷新会话列表
+    });
+
+    // 关闭实例按钮：二次确认后杀死 PTY 进程
+    // 关闭实例：发送 /exit 命令
+    let instanceClosing = false;
+    btnKill.addEventListener('click', () => {
+      if (!confirm('确定要关闭此实例吗？\nClaude Code 将执行 /exit 退出。')) return;
+      instanceClosing = true;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data: '/exit\r' }));
+      }
     });
 
     function connectWS(token) {
@@ -494,24 +700,47 @@
             if (msg.type === 'session-id') {
               console.log('已分配会话:', msg.id);
               setStatus(true);
+              // 连接成功后请求任务列表
+              ws.send(JSON.stringify({ type: 'list-tasks' }));
               return;
             }
+            // 定时任务相关消息
+            if (msg.type === 'task-list') { handleTaskList(msg.tasks); return; }
+            if (msg.type === 'task-created') { handleTaskCreated(msg.task); return; }
+            if (msg.type === 'task-updated') { handleTaskUpdated(msg.task); return; }
+            if (msg.type === 'task-deleted') { handleTaskDeleted(msg.taskId); return; }
+            if (msg.type === 'task-executing') { handleTaskExecuting(msg); return; }
+            if (msg.type === 'task-done') { handleTaskDone(msg.taskId); return; }
           } catch (_) {}
         }
         term.write(e.data);
         setStatus(true);
       };
-      ws.onclose = () => setStatus(false);
+      ws.onclose = () => {
+        if (instanceClosing) {
+          // 实例被主动关闭，返回首页
+          instanceClosing = false;
+          term.clear();
+          setStatus(false);
+          btnBack.className = 'btn-back';
+          btnKill.className = 'btn-kill';
+          overlay.classList.add('hidden');
+          launchPanel.classList.remove('hidden');
+          loadSessions();
+        } else {
+          setStatus(false);
+        }
+      };
       ws.onerror = () => { overlayMsg.textContent = '连接失败，请检查 Token'; };
       return ws;
     }
 
     // 新建会话
-    function newSession(token, cwd) {
+    function newSession(token, cwd, showDesktop) {
       connectWS(token);
       const oldOnopen = ws.onopen;
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: 'start', cwd: cwd || undefined }));
+        ws.send(JSON.stringify({ type: 'start', cwd: cwd || undefined, showDesktop }));
         oldOnopen();
       };
     }
@@ -595,9 +824,232 @@
       });
     });
 
+    // ====== 定时任务管理 ======
+    const fabTimer = document.getElementById('fab-timer');
+    const fabBadge = document.getElementById('fab-badge');
+    const taskOverlay = document.getElementById('task-overlay');
+    const taskPanel = document.getElementById('task-panel');
+    const taskPanelClose = document.getElementById('task-panel-close');
+    const taskListContainer = document.getElementById('task-list-container');
+    const taskEmptyHint = document.getElementById('task-empty');
+
+    // 设置日期选择器默认值为 1 分钟后
+    const defaultDt = new Date(Date.now() + 60000);
+    document.getElementById('task-datetime').value = defaultDt.toISOString().slice(0, 16);
+
+    // 本地任务状态缓存
+    let localTasks = {};
+    let countdownTimer = null;
+    let editingTaskId = null;
+
+    // 打开/关闭面板
+    function openTaskPanel() {
+      taskOverlay.classList.add('show');
+      taskPanel.classList.add('show');
+      requestAnimationFrame(() => taskPanel.classList.add('slide-up'));
+      ws.send(JSON.stringify({ type: 'list-tasks' }));
+      startCountdownTick();
+    }
+    function closeTaskPanel() {
+      taskPanel.classList.remove('slide-up');
+      setTimeout(() => { taskPanel.classList.remove('show'); taskOverlay.classList.remove('show'); }, 300);
+      stopCountdownTick();
+      editingTaskId = null;
+    }
+
+    fabTimer.addEventListener('click', openTaskPanel);
+    taskPanelClose.addEventListener('click', closeTaskPanel);
+    taskOverlay.addEventListener('click', closeTaskPanel);
+
+    // Tab 切换
+    document.querySelectorAll('.task-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.task-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const tabName = tab.dataset.tab;
+        document.getElementById('tab-create').style.display = tabName === 'create' ? '' : 'none';
+        document.getElementById('tab-list').style.display = tabName === 'list' ? '' : 'none';
+        if (tabName === 'list') ws.send(JSON.stringify({ type: 'list-tasks' }));
+      });
+    });
+
+    // 提交新任务
+    document.getElementById('task-submit').addEventListener('click', () => {
+      const textarea = document.getElementById('task-commands');
+      const datetimeInput = document.getElementById('task-datetime');
+      const commands = textarea.value.split('\n').filter(c => c.trim());
+      if (commands.length === 0) return;
+      const targetTime = new Date(datetimeInput.value).getTime();
+      if (isNaN(targetTime) || targetTime <= Date.now()) { alert('请选择一个未来的时间'); return; }
+      const delaySeconds = Math.ceil((targetTime - Date.now()) / 1000);
+      ws.send(JSON.stringify({ type: 'schedule', commands, delaySeconds, executeAt: targetTime }));
+      textarea.value = '';
+      // 切换到任务列表 Tab
+      document.querySelectorAll('.task-tab').forEach(t => t.classList.remove('active'));
+      document.querySelector('.task-tab[data-tab="list"]').classList.add('active');
+      document.getElementById('tab-create').style.display = 'none';
+      document.getElementById('tab-list').style.display = '';
+    });
+
+    // 更新角标
+    function updateBadge() {
+      const pending = Object.values(localTasks).filter(t => t.status === 'pending').length;
+      if (pending > 0) {
+        fabBadge.textContent = pending;
+        fabBadge.classList.add('show');
+      } else {
+        fabBadge.classList.remove('show');
+      }
+    }
+
+    // 渲染任务列表
+    function renderTaskList() {
+      const tasks = Object.values(localTasks);
+      updateBadge();
+      if (tasks.length === 0) {
+        taskEmptyHint.style.display = '';
+        taskListContainer.innerHTML = '';
+        return;
+      }
+      taskEmptyHint.style.display = 'none';
+      taskListContainer.innerHTML = '';
+      // 按 executeAt 排序，pending 优先
+      tasks.sort((a, b) => {
+        if (a.status === 'pending' && b.status !== 'pending') return -1;
+        if (a.status !== 'pending' && b.status === 'pending') return 1;
+        return a.executeAt - b.executeAt;
+      });
+      tasks.forEach(task => {
+        const card = document.createElement('div');
+        card.className = 'task-card';
+        card.id = 'task-card-' + task.id;
+
+        let countdownHtml = '';
+        if (task.status === 'pending') {
+          const remaining = Math.max(0, Math.ceil((task.executeAt - Date.now()) / 1000));
+          const min = Math.floor(remaining / 60);
+          const sec = remaining % 60;
+          countdownHtml = `<span class="task-card-countdown" data-task-id="${task.id}">${min}:${sec.toString().padStart(2, '0')}</span>`;
+        }
+
+        const statusLabels = { pending: '等待中', executing: '执行中', done: '已完成' };
+        let actionsHtml = '';
+        if (task.status === 'pending' && editingTaskId !== task.id) {
+          actionsHtml = `
+            <div class="task-card-actions">
+              <button class="task-card-btn edit" data-task-id="${task.id}">编辑</button>
+              <button class="task-card-btn delete" data-task-id="${task.id}">删除</button>
+            </div>`;
+        }
+        if (task.status === 'pending' && editingTaskId === task.id) {
+          const cmds = task.commands.map(c => c.replace(/</g, '&lt;')).join('\n');
+          const dtValue = new Date(task.executeAt).toISOString().slice(0, 16);
+          actionsHtml = `
+            <div class="task-edit-form">
+              <textarea id="edit-cmds-${task.id}">${cmds}</textarea>
+              <input type="datetime-local" id="edit-datetime-${task.id}" value="${dtValue}">
+              <div class="task-edit-actions">
+                <button class="task-edit-save" data-task-id="${task.id}">保存</button>
+                <button class="task-edit-cancel" data-task-id="${task.id}">取消</button>
+              </div>
+            </div>`;
+        }
+
+        card.innerHTML = `
+          <div class="task-card-header">
+            <span class="task-card-status ${task.status}">${statusLabels[task.status] || task.status}</span>
+            ${countdownHtml}
+          </div>
+          <div class="task-card-commands">${task.commands.map(c => c.replace(/</g, '&lt;')).join('<br>')}</div>
+          ${actionsHtml}`;
+        taskListContainer.appendChild(card);
+      });
+
+      // 绑定事件
+      taskListContainer.querySelectorAll('.task-card-btn.edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingTaskId = btn.dataset.taskId;
+          renderTaskList();
+        });
+      });
+      taskListContainer.querySelectorAll('.task-card-btn.delete').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (confirm('确定删除此任务？')) {
+            ws.send(JSON.stringify({ type: 'delete-task', taskId: btn.dataset.taskId }));
+          }
+        });
+      });
+      taskListContainer.querySelectorAll('.task-edit-save').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tid = btn.dataset.taskId;
+          const ta = document.getElementById('edit-cmds-' + tid);
+          const dti = document.getElementById('edit-datetime-' + tid);
+          const commands = ta.value.split('\n').filter(c => c.trim());
+          if (commands.length === 0) return;
+          const targetTime = new Date(dti.value).getTime();
+          if (isNaN(targetTime) || targetTime <= Date.now()) { alert('请选择一个未来的时间'); return; }
+          const delaySeconds = Math.ceil((targetTime - Date.now()) / 1000);
+          ws.send(JSON.stringify({ type: 'update-task', taskId: tid, commands, delaySeconds, executeAt: targetTime }));
+          editingTaskId = null;
+        });
+      });
+      taskListContainer.querySelectorAll('.task-edit-cancel').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingTaskId = null;
+          renderTaskList();
+        });
+      });
+    }
+
+    // 倒计时刷新
+    function startCountdownTick() {
+      stopCountdownTick();
+      countdownTimer = setInterval(() => {
+        document.querySelectorAll('.task-card-countdown').forEach(el => {
+          const task = localTasks[el.dataset.taskId];
+          if (!task || task.status !== 'pending') return;
+          const remaining = Math.max(0, Math.ceil((task.executeAt - Date.now()) / 1000));
+          const min = Math.floor(remaining / 60);
+          const sec = remaining % 60;
+          el.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
+        });
+      }, 1000);
+    }
+    function stopCountdownTick() {
+      if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+    }
+
+    // WebSocket 消息处理函数
+    function handleTaskList(tasks) {
+      localTasks = {};
+      tasks.forEach(t => localTasks[t.id] = t);
+      renderTaskList();
+    }
+    function handleTaskCreated(task) {
+      localTasks[task.id] = task;
+      renderTaskList();
+    }
+    function handleTaskUpdated(task) {
+      localTasks[task.id] = task;
+      editingTaskId = null;
+      renderTaskList();
+    }
+    function handleTaskDeleted(taskId) {
+      delete localTasks[taskId];
+      editingTaskId = null;
+      renderTaskList();
+    }
+    function handleTaskExecuting(msg) {
+      if (localTasks[msg.taskId]) localTasks[msg.taskId].status = 'executing';
+      renderTaskList();
+    }
+    function handleTaskDone(taskId) {
+      if (localTasks[taskId]) localTasks[taskId].status = 'done';
+      renderTaskList();
+    }
+
     // ====== 初始化 ======
     loadSessions();
-    loadDir('C:\\Users');
   </script>
 </body>
 </html>
