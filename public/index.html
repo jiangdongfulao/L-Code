@@ -711,6 +711,7 @@
             if (msg.type === 'task-deleted') { handleTaskDeleted(msg.taskId); return; }
             if (msg.type === 'task-executing') { handleTaskExecuting(msg); return; }
             if (msg.type === 'task-done') { handleTaskDone(msg.taskId); return; }
+            if (msg.type === 'rate-limit') { handleRateLimit(msg.resetTime); return; }
           } catch (_) {}
         }
         term.write(e.data);
@@ -1046,6 +1047,16 @@
     function handleTaskDone(taskId) {
       if (localTasks[taskId]) localTasks[taskId].status = 'done';
       renderTaskList();
+    }
+
+    // ====== 429 额度限制检测与自动恢复 ======
+    function handleRateLimit(msg) {
+      const extra = msg.taskCount > 1 ? `\n（含 ${msg.taskCount - 1} 个已有任务已重新调度）` : '';
+      alert(
+        `检测到额度限制（429）\n` +
+        `额度将在 ${msg.resetTime} 重置\n\n` +
+        `已自动创建 ${msg.taskCount} 个恢复任务：${msg.recoveryTime}${extra}`
+      );
     }
 
     // ====== 初始化 ======

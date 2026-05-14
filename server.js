@@ -24,7 +24,7 @@ const sessions = new Map(); // sessionId -> { pty, buffer, clients, cwd, created
 
 function createSession(cwd, showDesktop) {
   const id = crypto.randomBytes(4).toString('hex');
-  const session = { id, pty: null, buffer: [], clients: new Set(), cwd: cwd || DEFAULT_CWD, createdAt: Date.now(), tasks: new Map() };
+  const session = { id, pty: null, buffer: [], clients: new Set(), cwd: cwd || DEFAULT_CWD, createdAt: Date.now(), tasks: new Map(), detectBuf: '' };
 
   const isWin = process.platform === 'win32';
   const cmd = isWin ? 'cmd.exe' : 'claude';
@@ -45,6 +45,65 @@ function createSession(cwd, showDesktop) {
     if (session.buffer.length > 50000) session.buffer.splice(0, session.buffer.length - 50000);
     for (const ws of session.clients) {
       if (ws.readyState === ws.OPEN) ws.send(data);
+    }
+    // 检测 429 额度限制
+    session.detectBuf += data;
+    if (session.detectBuf.length > 5000) session.detectBuf = session.detectBuf.slice(-3000);
+    if (session.detectBuf.includes('API Error: 429')) {
+      const match = session.detectBuf.match(/限额将在\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/);
+      if (match) {
+        const resetTime = match[1];
+        const baseTime = new Date(new Date(resetTime).getTime() + 30000);
+        console.log(`[会话 ${id}] 检测到 429 额度限制，重置时间: ${resetTime}，恢复时间: ${baseTime.toLocaleString()}`);
+
+        // 收集并取消所有 pending 任务
+        const pendingList = [];
+        const cancelledIds = [];
+        for (const [taskId, task] of session.tasks) {
+          if (task.status === 'pending') {
+            if (task.timer) clearTimeout(task.timer);
+            pendingList.push(task.commands);
+            cancelledIds.push(taskId);
+            session.tasks.delete(taskId);
+          }
+        }
+
+        // 创建独立任务：恢复命令 + 每个原任务各自独立，间隔 60 秒
+        const newTasks = [];
+        // 第一条：恢复任务
+        newTasks.push({ commands: ['检查上面的任务有没有完成，要是没有完成的话继续'], offsetSec: 0 });
+        // 后续：每个原任务保持独立
+        pendingList.forEach((cmds, i) => {
+          newTasks.push({ commands: cmds, offsetSec: (i + 1) * 5 });
+        });
+
+        const createdTasks = [];
+        for (const { commands, offsetSec } of newTasks) {
+          const tid = crypto.randomBytes(3).toString('hex');
+          const executeAt = baseTime.getTime() + offsetSec * 1000;
+          const delayMs = Math.max(1000, executeAt - Date.now());
+          const task = {
+            id: tid, commands, delaySeconds: Math.ceil(delayMs / 1000),
+            createdAt: Date.now(), executeAt, status: 'pending', timer: null,
+          };
+          task.timer = setTimeout(() => executeTask(id, tid), delayMs);
+          session.tasks.set(tid, task);
+          createdTasks.push(task);
+        }
+
+        console.log(`[会话 ${id}] 已创建 ${createdTasks.length} 个恢复任务（含 ${pendingList.length} 个原任务重建）`);
+
+        // 通知所有客户端
+        for (const ws of session.clients) {
+          if (ws.readyState !== ws.OPEN) continue;
+          for (const cid of cancelledIds) ws.send(JSON.stringify({ type: 'task-deleted', taskId: cid }));
+          for (const t of createdTasks) ws.send(JSON.stringify({ type: 'task-created', task: serializeTask(t) }));
+          ws.send(JSON.stringify({ type: 'rate-limit', resetTime, taskCount: createdTasks.length, recoveryTime: baseTime.toLocaleString() }));
+        }
+
+        // 清除已匹配的内容
+        session.detectBuf = session.detectBuf.replace(/API Error: 429[\s\S]{0,500}重置/, '');
+      }
     }
   });
 
@@ -247,7 +306,15 @@ wss.on('connection', (ws, req) => {
       const commands = msg.commands.filter(c => c.trim());
       if (commands.length === 0) return;
       // 优先使用前端传的 executeAt，否则用 delaySeconds 计算
-      const executeAt = msg.executeAt ? parseInt(msg.executeAt) : (Date.now() + Math.max(1, parseInt(msg.delaySeconds) || 60) * 1000);
+      let executeAt = msg.executeAt ? parseInt(msg.executeAt) : (Date.now() + Math.max(1, parseInt(msg.delaySeconds) || 60) * 1000);
+      // 优先任务：确保 executeAt 比所有已有 pending 任务都早
+      if (msg.priority) {
+        let earliest = Infinity;
+        for (const [, t] of session.tasks) {
+          if (t.status === 'pending' && t.executeAt < earliest) earliest = t.executeAt;
+        }
+        if (executeAt >= earliest) executeAt = earliest - 1000; // 提前 1 秒确保最前
+      }
       const delayMs = Math.max(1000, executeAt - Date.now());
       const delaySeconds = Math.ceil(delayMs / 1000);
       const task = {
@@ -257,7 +324,7 @@ wss.on('connection', (ws, req) => {
       // 设置定时执行
       task.timer = setTimeout(() => executeTask(session.id, taskId), delayMs);
       session.tasks.set(taskId, task);
-      console.log(`[会话 ${session.id}] 定时任务 ${taskId} 已创建 (${commands.length} 条指令, ${new Date(executeAt).toLocaleString()} 执行)`);
+      console.log(`[会话 ${session.id}] 定时任务 ${taskId} 已创建 (${msg.priority ? '优先, ' : ''}${commands.length} 条指令, ${new Date(executeAt).toLocaleString()} 执行)`);
       ws.send(JSON.stringify({ type: 'task-created', task: serializeTask(task) }));
     } else if (msg.type === 'list-tasks') {
       if (!session) return;
